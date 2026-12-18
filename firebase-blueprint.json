@@ -1,0 +1,158 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Perfil do cliente ou administrador com dados cadastrais, chave Pix para recebimento e limite de crédito.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "UID do usuário autenticado." },
+        "displayName": { "type": "string", "description": "Nome completo." },
+        "email": { "type": "string", "description": "E-mail autenticado via Google." },
+        "cpf": { "type": "string", "description": "CPF opcional formatado." },
+        "phone": { "type": "string", "description": "Telefone celular opcional." },
+        "pixKeyType": { "type": "string", "enum": ["CPF", "CNPJ", "EMAIL", "PHONE", "RANDOM"] },
+        "pixKey": { "type": "string", "description": "Chave Pix do cliente para recebimento de empréstimos." },
+        "monthlyIncome": { "type": "number", "description": "Renda mensal declarada em BRL." },
+        "creditLimit": { "type": "number", "description": "Limite de crédito disponível definido pelo administrador." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Servidor: FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Servidor: FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "email", "creditLimit", "createdAt", "updatedAt"]
+    },
+    "AdminMember": {
+      "title": "AdminMember",
+      "description": "Registro de administradores autorizados além do admin principal.",
+      "type": "object",
+      "properties": {
+        "adminUid": { "type": "string" },
+        "email": { "type": "string" },
+        "addedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adminUid", "email", "addedBy", "createdAt"]
+    },
+    "PixConfig": {
+      "title": "PixConfig",
+      "description": "Configuração global de taxas de juros, limites e chave Pix recebedora da operação.",
+      "type": "object",
+      "properties": {
+        "companyName": { "type": "string" },
+        "pixKeyType": { "type": "string", "enum": ["CPF", "CNPJ", "EMAIL", "PHONE", "RANDOM"] },
+        "pixKey": { "type": "string" },
+        "merchantName": { "type": "string" },
+        "merchantCity": { "type": "string" },
+        "defaultMonthlyRate": { "type": "number" },
+        "lateFeePercent": { "type": "number" },
+        "dailyInterestPercent": { "type": "number" },
+        "minLoanAmount": { "type": "number" },
+        "maxLoanAmount": { "type": "number" },
+        "maxInstallments": { "type": "integer" },
+        "pspMode": { "type": "string", "enum": ["STATIC_EMV", "WEBHOOK_READY"] },
+        "updatedBy": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyName", "pixKeyType", "pixKey", "merchantName", "merchantCity", "defaultMonthlyRate", "lateFeePercent", "dailyInterestPercent", "minLoanAmount", "maxLoanAmount", "maxInstallments", "pspMode", "updatedBy", "updatedAt"]
+    },
+    "Loan": {
+      "title": "Loan",
+      "description": "Contrato ou solicitação de empréstimo pessoal com transparência de juros e CET.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "borrowerName": { "type": "string" },
+        "borrowerEmail": { "type": "string" },
+        "borrowerCpf": { "type": "string" },
+        "borrowerPixKeyType": { "type": "string", "enum": ["CPF", "CNPJ", "EMAIL", "PHONE", "RANDOM"] },
+        "borrowerPixKey": { "type": "string" },
+        "principalAmount": { "type": "number" },
+        "interestRateMonthly": { "type": "number" },
+        "installmentsCount": { "type": "integer" },
+        "installmentAmount": { "type": "number" },
+        "totalPayable": { "type": "number" },
+        "totalPaid": { "type": "number" },
+        "paidInstallments": { "type": "integer" },
+        "cetAnnualPercent": { "type": "number" },
+        "purpose": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "ACTIVE", "PAID_OFF", "REJECTED", "CANCELLED"] },
+        "disbursementTxId": { "type": "string" },
+        "adminNotes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "borrowerName", "borrowerEmail", "borrowerPixKeyType", "borrowerPixKey", "principalAmount", "interestRateMonthly", "installmentsCount", "installmentAmount", "totalPayable", "totalPaid", "paidInstallments", "cetAnnualPercent", "purpose", "status", "createdAt", "updatedAt"]
+    },
+    "Installment": {
+      "title": "Installment",
+      "description": "Parcela de empréstimo com payload BR Code Pix individual.",
+      "type": "object",
+      "properties": {
+        "loanId": { "type": "string" },
+        "userId": { "type": "string" },
+        "borrowerName": { "type": "string" },
+        "number": { "type": "integer" },
+        "totalCount": { "type": "integer" },
+        "dueDateMillis": { "type": "integer" },
+        "amount": { "type": "number" },
+        "principalPart": { "type": "number" },
+        "interestPart": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["PENDING", "AWAITING_CONFIRMATION", "PAID", "OVERDUE"] },
+        "pixTxId": { "type": "string" },
+        "pixPayload": { "type": "string" },
+        "paymentReference": { "type": "string" },
+        "paidAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["loanId", "userId", "borrowerName", "number", "totalCount", "dueDateMillis", "amount", "principalPart", "interestPart", "paidAmount", "status", "pixTxId", "pixPayload", "createdAt", "updatedAt"]
+    },
+    "PixPayment": {
+      "title": "PixPayment",
+      "description": "Registro de pagamento Pix (recebimento de parcela ou desembolso de empréstimo) para auditoria e conciliação administrativa.",
+      "type": "object",
+      "properties": {
+        "loanId": { "type": "string" },
+        "installmentId": { "type": "string" },
+        "installmentNumber": { "type": "integer" },
+        "userId": { "type": "string" },
+        "borrowerName": { "type": "string" },
+        "amount": { "type": "number" },
+        "pixTxId": { "type": "string" },
+        "pixPayload": { "type": "string" },
+        "e2eReference": { "type": "string" },
+        "direction": { "type": "string", "enum": ["REPAYMENT", "DISBURSEMENT"] },
+        "status": { "type": "string", "enum": ["AWAITING_CONFIRMATION", "CONFIRMED", "REJECTED"] },
+        "adminNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["loanId", "installmentId", "installmentNumber", "userId", "borrowerName", "amount", "pixTxId", "pixPayload", "e2eReference", "direction", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Perfis cadastrais e limite de crédito por usuário autenticado."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminMember" },
+      "description": "Administradores autorizados."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/PixConfig" },
+      "description": "Configuração global de Pix e taxas (documento pix_config)."
+    },
+    "/loans/{loanId}": {
+      "schema": { "$ref": "#/entities/Loan" },
+      "description": "Solicitações e contratos de empréstimo."
+    },
+    "/loans/{loanId}/installments/{installmentId}": {
+      "schema": { "$ref": "#/entities/Installment" },
+      "description": "Parcelas do empréstimo com código Pix Copia e Cola."
+    },
+    "/pix_payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PixPayment" },
+      "description": "Fila de conciliação e histórico de pagamentos Pix."
+    }
+  }
+}

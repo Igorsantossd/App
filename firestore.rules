@@ -1,0 +1,372 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED HELPERS ---
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email == 'igordapop2020@gmail.com' &&
+         request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidPixKeyType(t) {
+      return t in ['CPF', 'CNPJ', 'EMAIL', 'PHONE', 'RANDOM'];
+    }
+
+    function isValidLoanStatus(s) {
+      return s in ['PENDING', 'APPROVED', 'ACTIVE', 'PAID_OFF', 'REJECTED', 'CANCELLED'];
+    }
+
+    function isValidInstallmentStatus(s) {
+      return s in ['PENDING', 'AWAITING_CONFIRMATION', 'PAID', 'OVERDUE'];
+    }
+
+    function isValidPixPaymentStatus(s) {
+      return s in ['AWAITING_CONFIRMATION', 'CONFIRMED', 'REJECTED'];
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- VALIDATION BLUEPRINTS ---
+
+    function isValidUserProfile(data) {
+      return data.userId is string && isValidId(data.userId) &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+             (!('cpf' in data) || (data.cpf is string && data.cpf.size() <= 14)) &&
+             (!('phone' in data) || (data.phone is string && data.phone.size() <= 20)) &&
+             (!('pixKeyType' in data) || isValidPixKeyType(data.pixKeyType)) &&
+             (!('pixKey' in data) || (data.pixKey is string && data.pixKey.size() <= 100)) &&
+             (!('monthlyIncome' in data) || (data.monthlyIncome is number && data.monthlyIncome >= 0 && data.monthlyIncome <= 10000000)) &&
+             data.creditLimit is number && data.creditLimit >= 0 && data.creditLimit <= 500000 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAdminMember(data) {
+      return data.adminUid is string && isValidId(data.adminUid) &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+             data.addedBy is string && isValidId(data.addedBy) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidPixConfig(data) {
+      return data.companyName is string && data.companyName.size() >= 1 && data.companyName.size() <= 60 &&
+             isValidPixKeyType(data.pixKeyType) &&
+             data.pixKey is string && data.pixKey.size() >= 1 && data.pixKey.size() <= 100 &&
+             data.merchantName is string && data.merchantName.size() >= 1 && data.merchantName.size() <= 25 &&
+             data.merchantCity is string && data.merchantCity.size() >= 1 && data.merchantCity.size() <= 15 &&
+             data.defaultMonthlyRate is number && data.defaultMonthlyRate >= 0 && data.defaultMonthlyRate <= 25 &&
+             data.lateFeePercent is number && data.lateFeePercent >= 0 && data.lateFeePercent <= 10 &&
+             data.dailyInterestPercent is number && data.dailyInterestPercent >= 0 && data.dailyInterestPercent <= 1 &&
+             data.minLoanAmount is number && data.minLoanAmount >= 50 && data.minLoanAmount <= 500000 &&
+             data.maxLoanAmount is number && data.maxLoanAmount >= data.minLoanAmount && data.maxLoanAmount <= 500000 &&
+             data.maxInstallments is int && data.maxInstallments >= 1 && data.maxInstallments <= 48 &&
+             data.pspMode in ['STATIC_EMV', 'WEBHOOK_READY'] &&
+             data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLoan(data) {
+      return data.userId is string && isValidId(data.userId) &&
+             data.borrowerName is string && data.borrowerName.size() >= 1 && data.borrowerName.size() <= 80 &&
+             data.borrowerEmail is string && data.borrowerEmail.size() >= 3 && data.borrowerEmail.size() <= 120 &&
+             (!('borrowerCpf' in data) || (data.borrowerCpf is string && data.borrowerCpf.size() <= 14)) &&
+             isValidPixKeyType(data.borrowerPixKeyType) &&
+             data.borrowerPixKey is string && data.borrowerPixKey.size() >= 1 && data.borrowerPixKey.size() <= 100 &&
+             data.principalAmount is number && data.principalAmount >= 50 && data.principalAmount <= 500000 &&
+             data.interestRateMonthly is number && data.interestRateMonthly >= 0 && data.interestRateMonthly <= 25 &&
+             data.installmentsCount is int && data.installmentsCount >= 1 && data.installmentsCount <= 48 &&
+             data.installmentAmount is number && data.installmentAmount > 0 && data.installmentAmount <= 500000 &&
+             data.totalPayable is number && data.totalPayable >= data.principalAmount && data.totalPayable <= 5000000 &&
+             data.totalPaid is number && data.totalPaid >= 0 && data.totalPaid <= 5000000 &&
+             data.paidInstallments is int && data.paidInstallments >= 0 && data.paidInstallments <= data.installmentsCount &&
+             data.cetAnnualPercent is number && data.cetAnnualPercent >= 0 && data.cetAnnualPercent <= 1000 &&
+             data.purpose is string && data.purpose.size() >= 1 && data.purpose.size() <= 120 &&
+             isValidLoanStatus(data.status) &&
+             (!('disbursementTxId' in data) || (data.disbursementTxId is string && data.disbursementTxId.size() <= 64)) &&
+             (!('adminNotes' in data) || (data.adminNotes is string && data.adminNotes.size() <= 300)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidInstallment(data, loanId) {
+      return data.loanId is string && data.loanId == loanId &&
+             data.userId is string && isValidId(data.userId) &&
+             data.borrowerName is string && data.borrowerName.size() >= 1 && data.borrowerName.size() <= 80 &&
+             data.number is int && data.number >= 1 && data.number <= 48 &&
+             data.totalCount is int && data.totalCount >= 1 && data.totalCount <= 48 &&
+             data.number <= data.totalCount &&
+             data.dueDateMillis is int && data.dueDateMillis > 0 &&
+             data.amount is number && data.amount > 0 && data.amount <= 500000 &&
+             data.principalPart is number && data.principalPart >= 0 && data.principalPart <= 500000 &&
+             data.interestPart is number && data.interestPart >= 0 && data.interestPart <= 500000 &&
+             data.paidAmount is number && data.paidAmount >= 0 && data.paidAmount <= 500000 &&
+             isValidInstallmentStatus(data.status) &&
+             data.pixTxId is string && data.pixTxId.size() >= 1 && data.pixTxId.size() <= 25 &&
+             data.pixPayload is string && data.pixPayload.size() >= 1 && data.pixPayload.size() <= 512 &&
+             (!('paymentReference' in data) || (data.paymentReference is string && data.paymentReference.size() <= 100)) &&
+             (!('paidAtMillis' in data) || (data.paidAtMillis is int && data.paidAtMillis >= 0)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPixPayment(data) {
+      return data.loanId is string && isValidId(data.loanId) &&
+             data.installmentId is string && data.installmentId.size() >= 1 && data.installmentId.size() <= 128 &&
+             data.installmentNumber is int && data.installmentNumber >= 0 && data.installmentNumber <= 48 &&
+             data.userId is string && isValidId(data.userId) &&
+             data.borrowerName is string && data.borrowerName.size() >= 1 && data.borrowerName.size() <= 80 &&
+             data.amount is number && data.amount > 0 && data.amount <= 500000 &&
+             data.pixTxId is string && data.pixTxId.size() >= 1 && data.pixTxId.size() <= 25 &&
+             data.pixPayload is string && data.pixPayload.size() >= 1 && data.pixPayload.size() <= 512 &&
+             data.e2eReference is string && data.e2eReference.size() <= 100 &&
+             data.direction in ['REPAYMENT', 'DISBURSEMENT'] &&
+             isValidPixPaymentStatus(data.status) &&
+             (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 240)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // --- COLLECTION RULES ---
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId) &&
+                       isOwner(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().creditLimit <= 5000 &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'email', 'creditLimit', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'email', 'cpf', 'phone',
+                         'pixKeyType', 'pixKey', 'monthlyIncome', 'creditLimit',
+                         'createdAt', 'updatedAt'
+                       ]);
+
+      allow update: if isValidId(userId) &&
+                       isSignedIn() &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt && (
+                         (isAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'displayName', 'cpf', 'phone', 'pixKeyType', 'pixKey',
+                            'monthlyIncome', 'creditLimit', 'updatedAt'
+                          ])) ||
+                         (isOwner(userId) &&
+                          incoming().creditLimit == existing().creditLimit &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'displayName', 'cpf', 'phone', 'pixKeyType', 'pixKey',
+                            'monthlyIncome', 'updatedAt'
+                          ]))
+                       );
+
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(adminUid) &&
+                       isAdmin() &&
+                       isValidAdminMember(incoming()) &&
+                       incoming().adminUid == adminUid &&
+                       incoming().addedBy == request.auth.uid &&
+                       incoming().keys().hasAll(['adminUid', 'email', 'addedBy', 'createdAt']) &&
+                       incoming().keys().hasOnly(['adminUid', 'email', 'addedBy', 'createdAt']);
+      allow delete: if isValidId(adminUid) && isAdmin();
+    }
+
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && isSignedIn();
+      allow list: if isAdmin();
+      allow create: if isValidId(settingId) &&
+                       isAdmin() &&
+                       isValidPixConfig(incoming()) &&
+                       incoming().updatedBy == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'companyName', 'pixKeyType', 'pixKey', 'merchantName', 'merchantCity',
+                         'defaultMonthlyRate', 'lateFeePercent', 'dailyInterestPercent',
+                         'minLoanAmount', 'maxLoanAmount', 'maxInstallments', 'pspMode',
+                         'updatedBy', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'companyName', 'pixKeyType', 'pixKey', 'merchantName', 'merchantCity',
+                         'defaultMonthlyRate', 'lateFeePercent', 'dailyInterestPercent',
+                         'minLoanAmount', 'maxLoanAmount', 'maxInstallments', 'pspMode',
+                         'updatedBy', 'updatedAt'
+                       ]);
+      allow update: if isValidId(settingId) &&
+                       isAdmin() &&
+                       isValidPixConfig(incoming()) &&
+                       incoming().updatedBy == request.auth.uid &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'companyName', 'pixKeyType', 'pixKey', 'merchantName', 'merchantCity',
+                         'defaultMonthlyRate', 'lateFeePercent', 'dailyInterestPercent',
+                         'minLoanAmount', 'maxLoanAmount', 'maxInstallments', 'pspMode',
+                         'updatedBy', 'updatedAt'
+                       ]);
+      allow delete: if false;
+    }
+
+    match /loans/{loanId} {
+      allow get: if isValidId(loanId) && isSignedIn() && (isAdmin() || existing().userId == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || existing().userId == request.auth.uid);
+
+      allow create: if isValidId(loanId) &&
+                       isSignedIn() &&
+                       isValidLoan(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'PENDING' &&
+                       incoming().totalPaid == 0 &&
+                       incoming().paidInstallments == 0 &&
+                       incoming().keys().hasAll([
+                         'userId', 'borrowerName', 'borrowerEmail', 'borrowerPixKeyType',
+                         'borrowerPixKey', 'principalAmount', 'interestRateMonthly',
+                         'installmentsCount', 'installmentAmount', 'totalPayable',
+                         'totalPaid', 'paidInstallments', 'cetAnnualPercent', 'purpose',
+                         'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'borrowerName', 'borrowerEmail', 'borrowerCpf',
+                         'borrowerPixKeyType', 'borrowerPixKey', 'principalAmount',
+                         'interestRateMonthly', 'installmentsCount', 'installmentAmount',
+                         'totalPayable', 'totalPaid', 'paidInstallments', 'cetAnnualPercent',
+                         'purpose', 'status', 'disbursementTxId', 'adminNotes',
+                         'createdAt', 'updatedAt'
+                       ]);
+
+      allow update: if isValidId(loanId) &&
+                       isSignedIn() &&
+                       isValidLoan(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt && (
+                         (isAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'status', 'totalPaid', 'paidInstallments',
+                            'disbursementTxId', 'adminNotes', 'updatedAt'
+                          ])) ||
+                         (existing().userId == request.auth.uid &&
+                          existing().status == 'PENDING' &&
+                          incoming().status == 'CANCELLED' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+                       );
+
+      allow delete: if isValidId(loanId) && isAdmin();
+
+      match /installments/{installmentId} {
+        allow get: if isValidId(loanId) && isValidId(installmentId) && isSignedIn() && (isAdmin() || existing().userId == request.auth.uid);
+        allow list: if isSignedIn() && (isAdmin() || existing().userId == request.auth.uid);
+
+        allow create: if isValidId(loanId) &&
+                         isValidId(installmentId) &&
+                         isAdmin() &&
+                         isValidInstallment(incoming(), loanId) &&
+                         incoming().keys().hasAll([
+                           'loanId', 'userId', 'borrowerName', 'number', 'totalCount',
+                           'dueDateMillis', 'amount', 'principalPart', 'interestPart',
+                           'paidAmount', 'status', 'pixTxId', 'pixPayload', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'loanId', 'userId', 'borrowerName', 'number', 'totalCount',
+                           'dueDateMillis', 'amount', 'principalPart', 'interestPart',
+                           'paidAmount', 'status', 'pixTxId', 'pixPayload',
+                           'paymentReference', 'paidAtMillis', 'createdAt', 'updatedAt'
+                         ]);
+
+        allow update: if isValidId(loanId) &&
+                         isValidId(installmentId) &&
+                         isSignedIn() &&
+                         isValidInstallment(incoming(), loanId) &&
+                         incoming().loanId == existing().loanId &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt && (
+                           (isAdmin() &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'status', 'paidAmount', 'paidAtMillis', 'paymentReference',
+                              'pixPayload', 'pixTxId', 'updatedAt'
+                            ])) ||
+                           (existing().userId == request.auth.uid &&
+                            (existing().status == 'PENDING' || existing().status == 'OVERDUE') &&
+                            incoming().status == 'AWAITING_CONFIRMATION' &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'status', 'paymentReference', 'updatedAt'
+                            ]))
+                         );
+
+        allow delete: if isValidId(loanId) && isValidId(installmentId) && isAdmin();
+      }
+    }
+
+    match /pix_payments/{paymentId} {
+      allow get: if isValidId(paymentId) && isSignedIn() && (isAdmin() || existing().userId == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || existing().userId == request.auth.uid);
+
+      allow create: if isValidId(paymentId) &&
+                       isSignedIn() &&
+                       isValidPixPayment(incoming()) &&
+                       incoming().keys().hasAll([
+                         'loanId', 'installmentId', 'installmentNumber', 'userId',
+                         'borrowerName', 'amount', 'pixTxId', 'pixPayload',
+                         'e2eReference', 'direction', 'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'loanId', 'installmentId', 'installmentNumber', 'userId',
+                         'borrowerName', 'amount', 'pixTxId', 'pixPayload',
+                         'e2eReference', 'direction', 'status', 'adminNote',
+                         'createdAt', 'updatedAt'
+                       ]) && (
+                         isAdmin() ||
+                         (incoming().userId == request.auth.uid &&
+                          incoming().direction == 'REPAYMENT' &&
+                          incoming().status == 'AWAITING_CONFIRMATION')
+                       );
+
+      allow update: if isValidId(paymentId) &&
+                       isAdmin() &&
+                       isValidPixPayment(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().loanId == existing().loanId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'status', 'adminNote', 'updatedAt'
+                       ]);
+
+      allow delete: if isValidId(paymentId) && isAdmin();
+    }
+  }
+}
