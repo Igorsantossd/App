@@ -124,14 +124,17 @@ jobs:
 
       - name: Copy APK for direct download
         run: |
+          cp app/build/outputs/apk/debug/app-debug.apk CredPix-v1.0.2.apk
           cp app/build/outputs/apk/debug/app-debug.apk CredPix.apk
-          ls -lh CredPix.apk
+          ls -lh CredPix.apk CredPix-v1.0.2.apk
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          "$SDK_ROOT/build-tools/37.0.0/aapt2" dump badging CredPix-v1.0.2.apk | head -n 5 || true
 
       - name: Upload CredPix APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: CredPix-debug-apk
-          path: CredPix.apk
+          name: CredPix-debug-apk-v1.0.2
+          path: CredPix-v1.0.2.apk
           if-no-files-found: error
           retention-days: 30
 
@@ -139,15 +142,15 @@ jobs:
         if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: latest
-          name: CredPix APK v1.0.1 (Última versão)
+          tag_name: v1.0.2
+          name: CredPix APK v1.0.2 (Build 3)
           body: |
-            Baixe o arquivo **CredPix.apk** abaixo e instale no seu Android.
-            - **Versão:** v1.0.1 (build 2)
+            Baixe o arquivo **CredPix-v1.0.2.apk** abaixo e instale no seu Android.
+            - **Versão:** v1.0.2 (build 3)
             - **Commit:** `${{ github.sha }}`
             - **Firebase (`google-services.json`):** ${{ env.FIREBASE_CONFIG_STATUS }}
             - **Assinatura (`debug.keystore`):** ${{ env.KEYSTORE_STATUS }}
 
-            > Se você já tinha uma versão anterior instalada, **desinstale antes** de instalar este novo APK.
-          files: CredPix.apk
+            > **Importante:** desinstale qualquer versão anterior do CredPix antes de instalar este APK.
+          files: CredPix-v1.0.2.apk
           make_latest: "true"

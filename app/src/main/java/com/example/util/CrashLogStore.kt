@@ -17,8 +17,9 @@ import java.util.Locale
 object CrashLogStore {
     private const val PREFS_NAME = "credpix_crash_log"
     private const val KEY_REPORT = "last_crash_report"
+    private const val BACKUP_FILE = "last_crash.txt"
     private const val TAG = "CredPixCrashGuard"
-    private const val MAX_STACK_LINES = 22
+    private const val MAX_STACK_LINES = 26
 
     @Volatile
     private var installed = false
@@ -27,7 +28,11 @@ object CrashLogStore {
         if (installed) return
         synchronized(this) {
             if (installed) return
-            val appContext = context.applicationContext
+            val appContext = try {
+                context.applicationContext ?: context
+            } catch (_: Throwable) {
+                context
+            }
             val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
             Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
                 try {
@@ -44,22 +49,53 @@ object CrashLogStore {
     fun save(context: Context, threadName: String, throwable: Throwable) {
         val report = formatReport(threadName, throwable)
         Log.e(TAG, report)
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KEY_REPORT, report)
-            .commit()
+        try {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_REPORT, report)
+                .commit()
+        } catch (_: Throwable) {
+            // Fall through to file backup
+        }
+        try {
+            context.filesDir.resolve(BACKUP_FILE).writeText(report)
+        } catch (_: Throwable) {
+            // Ignore secondary storage errors
+        }
     }
 
-    fun read(context: Context): String? =
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getString(KEY_REPORT, null)
-            ?.takeIf { it.isNotBlank() }
+    fun read(context: Context): String? {
+        val fromPrefs = try {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(KEY_REPORT, null)
+                ?.takeIf { it.isNotBlank() }
+        } catch (_: Throwable) {
+            null
+        }
+        if (fromPrefs != null) return fromPrefs
+        return try {
+            val file = context.filesDir.resolve(BACKUP_FILE)
+            if (file.exists()) file.readText().takeIf { it.isNotBlank() } else null
+        } catch (_: Throwable) {
+            null
+        }
+    }
 
     fun clear(context: Context) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .remove(KEY_REPORT)
-            .commit()
+        try {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .remove(KEY_REPORT)
+                .commit()
+        } catch (_: Throwable) {
+            // Ignore
+        }
+        try {
+            val file = context.filesDir.resolve(BACKUP_FILE)
+            if (file.exists()) file.delete()
+        } catch (_: Throwable) {
+            // Ignore
+        }
     }
 
     private fun formatReport(threadName: String, throwable: Throwable): String {

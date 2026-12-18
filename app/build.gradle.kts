@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.credpix.kvrzmp"
     minSdk = 24
     targetSdk = 37
-    versionCode = 2
-    versionName = "1.0.1"
+    versionCode = 3
+    versionName = "1.0.2"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -67,6 +67,12 @@ android {
   dependenciesInfo {
     includeInApk = false
     includeInBundle = true
+  }
+  packaging {
+    jniLibs {
+      // Ensures native libs (.so) are extracted cleanly at install time on Samsung One UI (Android 11-13)
+      useLegacyPackaging = true
+    }
   }
 }
 
