@@ -54,6 +54,10 @@ fun attemptAutoSignIn(
         onUnauthenticated()
         return
     }
+    if (clientId.isBlank()) {
+        onUnauthenticated()
+        return
+    }
     val googleIdOption = GetGoogleIdOption.Builder()
         .setFilterByAuthorizedAccounts(true)
         .setServerClientId(clientId)
@@ -100,6 +104,10 @@ fun onGoogleSignInClicked(
         context.getString(R.string.default_web_client_id)
     } catch (_: Exception) {
         onAuthError("Configuração de login ausente. Verifique o Firebase do aplicativo.")
+        return
+    }
+    if (clientId.isBlank()) {
+        onAuthError("Este APK foi compilado sem o google-services.json. Adicione o secret GOOGLE_SERVICES_JSON no GitHub para ativar o login com Google.")
         return
     }
     val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
