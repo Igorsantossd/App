@@ -84,9 +84,20 @@ import com.example.ui.client.MyLoansScreen
 import com.example.ui.client.ProfileScreen
 import com.example.ui.client.SimulatorScreen
 import com.example.ui.theme.CredPixTheme
+import com.example.ui.theme.Emerald900
+import com.example.ui.theme.Emerald950
+import com.example.ui.theme.PixMint300
 import com.example.ui.theme.PixTeal500
 import com.example.ui.viewmodel.CredPixViewModel
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -119,16 +130,26 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val isFirebaseReady = try {
+            FirebaseApp.getApps(this).isNotEmpty() || FirebaseApp.initializeApp(this) != null
+        } catch (_: Exception) {
+            false
+        }
         setContent {
             CredPixTheme {
-                AppRoot()
+                AppRoot(isFirebaseReady = isFirebaseReady)
             }
         }
     }
 }
 
 @Composable
-private fun AppRoot() {
+private fun AppRoot(isFirebaseReady: Boolean) {
+    if (!isFirebaseReady) {
+        FirebaseConfigMissingScreen()
+        return
+    }
+
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
 
     DisposableEffect(Unit) {
@@ -151,6 +172,56 @@ private fun AppRoot() {
                 userDisplayName = user.displayName ?: "Cliente CredPix",
                 userEmail = user.email ?: ""
             )
+        }
+    }
+}
+
+@Composable
+private fun FirebaseConfigMissingScreen() {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Emerald950)
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = Emerald900,
+            modifier = Modifier.fillMaxWidth().widthIn(max = 460.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Pix,
+                    contentDescription = null,
+                    tint = PixMint300,
+                    modifier = Modifier.size(44.dp)
+                )
+                Text(
+                    text = "Configuração Firebase ausente",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = "Este APK foi compilado sem o arquivo google-services.json. No GitHub, abra Settings → Secrets and variables → Actions, crie o secret GOOGLE_SERVICES_JSON com o conteúdo de app/google-services.json e gere o APK novamente.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color.White.copy(alpha = 0.85f),
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Para ativar o login com Google, adicione também o secret DEBUG_KEYSTORE_BASE64 ou cadastre a impressão SHA-1 no Firebase.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = PixMint300.copy(alpha = 0.85f),
+                    textAlign = TextAlign.Center
+                )
+            }
         }
     }
 }
