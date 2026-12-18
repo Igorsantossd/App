@@ -65,6 +65,7 @@ jobs:
           if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
             echo "$DEBUG_KEYSTORE_BASE64" | base64 --decode > debug.keystore
             echo "Loaded debug.keystore from DEBUG_KEYSTORE_BASE64 secret."
+            echo "KEYSTORE_STATUS=secret (assinatura fixa)" >> "$GITHUB_ENV"
           elif [ ! -f debug.keystore ]; then
             keytool -genkeypair -v \
               -keystore debug.keystore \
@@ -76,7 +77,10 @@ jobs:
               -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US"
             echo "Generated temporary debug.keystore for APK build."
+            echo "KEYSTORE_STATUS=temporario (desinstale versão antiga antes de atualizar)" >> "$GITHUB_ENV"
             keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android | grep -E "SHA1:|SHA256:" || true
+          else
+            echo "KEYSTORE_STATUS=repositorio" >> "$GITHUB_ENV"
           fi
 
       - name: Ensure .env exists
@@ -89,9 +93,17 @@ jobs:
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
+          rm -f app/src/main/res/values/ci_google_services_fallback.xml
           if [ -n "$GOOGLE_SERVICES_JSON" ]; then
             printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
-            echo "Loaded app/google-services.json from GOOGLE_SERVICES_JSON secret."
+            if python3 -c "import json,sys; d=json.load(open('app/google-services.json')); assert isinstance(d.get('project_info'), dict) and isinstance(d.get('client'), list) and len(d['client'])>0"; then
+              echo "Loaded and validated app/google-services.json from GOOGLE_SERVICES_JSON secret."
+              echo "FIREBASE_CONFIG_STATUS=configurado" >> "$GITHUB_ENV"
+            else
+              echo "WARNING: GOOGLE_SERVICES_JSON secret is not valid Firebase JSON. Removing and using fallback."
+              rm -f app/google-services.json
+              echo "FIREBASE_CONFIG_STATUS=secret invalido (fallback)" >> "$GITHUB_ENV"
+            fi
           fi
           if [ ! -f app/google-services.json ]; then
             echo "WARNING: app/google-services.json not found on runner. Creating CI fallback for default_web_client_id."
@@ -102,6 +114,9 @@ jobs:
               <string name="default_web_client_id" translatable="false"></string>
           </resources>
           EOF
+            if [ -z "${FIREBASE_CONFIG_STATUS:-}" ]; then
+              echo "FIREBASE_CONFIG_STATUS=ausente (fallback)" >> "$GITHUB_ENV"
+            fi
           fi
 
       - name: Build Debug APK
@@ -125,7 +140,14 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: CredPix APK (Última versão)
-          body: "Baixe o arquivo **CredPix.apk** abaixo e instale diretamente no seu Android."
+          name: CredPix APK v1.0.1 (Última versão)
+          body: |
+            Baixe o arquivo **CredPix.apk** abaixo e instale no seu Android.
+            - **Versão:** v1.0.1 (build 2)
+            - **Commit:** `${{ github.sha }}`
+            - **Firebase (`google-services.json`):** ${{ env.FIREBASE_CONFIG_STATUS }}
+            - **Assinatura (`debug.keystore`):** ${{ env.KEYSTORE_STATUS }}
+
+            > Se você já tinha uma versão anterior instalada, **desinstale antes** de instalar este novo APK.
           files: CredPix.apk
           make_latest: "true"

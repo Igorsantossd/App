@@ -35,12 +35,21 @@ tailrec fun Context?.findActivity(): Activity? = when (this) {
  */
 fun attemptAutoSignIn(
     context: Context,
-    credentialManager: CredentialManager,
+    credentialManager: CredentialManager?,
     scope: CoroutineScope,
     onAuthSuccess: () -> Unit,
     onUnauthenticated: () -> Unit
 ) {
-    if (Firebase.auth.currentUser != null) {
+    if (credentialManager == null) {
+        onUnauthenticated()
+        return
+    }
+    val alreadySignedIn = try {
+        Firebase.auth.currentUser != null
+    } catch (_: Throwable) {
+        false
+    }
+    if (alreadySignedIn) {
         onAuthSuccess()
         return
     }
@@ -79,7 +88,7 @@ fun attemptAutoSignIn(
             }
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             onUnauthenticated()
         }
     }
@@ -90,12 +99,16 @@ fun attemptAutoSignIn(
  */
 fun onGoogleSignInClicked(
     context: Context,
-    credentialManager: CredentialManager,
+    credentialManager: CredentialManager?,
     scope: CoroutineScope,
     onAuthSuccess: () -> Unit,
     onAuthCancelled: () -> Unit,
     onAuthError: (String) -> Unit
 ) {
+    if (credentialManager == null) {
+        onAuthError("Serviço de login do Google indisponível neste dispositivo. Verifique se o Google Play Services está atualizado.")
+        return
+    }
     val activity = context.findActivity() ?: run {
         onAuthError("Não foi possível abrir o login do Google neste contexto.")
         return
@@ -130,7 +143,7 @@ fun onGoogleSignInClicked(
             onAuthCancelled()
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             Log.e("Auth", "Google Sign-In failed", e)
             onAuthError(e.localizedMessage ?: "Falha ao entrar com o Google.")
         }
@@ -141,18 +154,22 @@ fun onGoogleSignInClicked(
  * Sign-out wrapped in NonCancellable so UI unmount does not interrupt Credential Manager cleanup.
  */
 fun signOutSafely(
-    credentialManager: CredentialManager,
+    credentialManager: CredentialManager?,
     scope: CoroutineScope,
     onComplete: () -> Unit = {}
 ) {
     scope.launch {
         withContext(NonCancellable) {
             try {
-                credentialManager.clearCredentialState(ClearCredentialStateRequest())
-            } catch (e: Exception) {
+                credentialManager?.clearCredentialState(ClearCredentialStateRequest())
+            } catch (e: Throwable) {
                 Log.w("Auth", "Failed to clear credential state: ${e.message}")
             } finally {
-                Firebase.auth.signOut()
+                try {
+                    Firebase.auth.signOut()
+                } catch (_: Throwable) {
+                    // ignore if auth is unavailable
+                }
                 onComplete()
             }
         }

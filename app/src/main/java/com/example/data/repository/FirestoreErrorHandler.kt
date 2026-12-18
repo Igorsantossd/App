@@ -61,8 +61,7 @@ fun friendlyFirestoreMessage(error: Throwable?): String {
             "Sem conexão com o servidor. Verifique sua internet e tente novamente."
         msg.contains("Quota exceeded", ignoreCase = true) ->
             "Limite diário de leitura do banco atingido. Tente novamente mais tarde."
-        error?.localizedMessage?.isNotBlank() == true ->
-            error.localizedMessage!!
-        else -> "Não foi possível concluir a operação."
+        else -> error?.localizedMessage?.takeIf { it.isNotBlank() }
+            ?: "Não foi possível concluir a operação."
     }
 }
