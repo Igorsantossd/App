@@ -83,28 +83,12 @@ import com.example.ui.client.ClientHomeScreen
 import com.example.ui.client.MyLoansScreen
 import com.example.ui.client.ProfileScreen
 import com.example.ui.client.SimulatorScreen
+import com.example.ui.components.CrashReportScreen
+import com.example.ui.components.FirebaseConfigMissingScreen
 import com.example.ui.theme.CredPixTheme
-import com.example.ui.theme.Emerald900
-import com.example.ui.theme.Emerald950
-import com.example.ui.theme.PixMint300
 import com.example.ui.theme.PixTeal500
+import com.example.ui.tools.LocalToolsScreen
 import com.example.ui.viewmodel.CredPixViewModel
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.unit.sp
 import com.example.util.CrashLogStore
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
@@ -193,7 +177,17 @@ private fun CredPixEntry(activity: MainActivity) {
     }
 
     if (firebaseAuth == null) {
-        FirebaseConfigMissingScreen(detailError = initError)
+        var showLocalTools by remember { mutableStateOf(false) }
+        if (showLocalTools) {
+            CredPixTheme {
+                LocalToolsScreen(onShowFirebaseInfo = { showLocalTools = false })
+            }
+        } else {
+            FirebaseConfigMissingScreen(
+                detailError = initError,
+                onOpenLocalTools = { showLocalTools = true }
+            )
+        }
         return
     }
 
@@ -226,159 +220,6 @@ private fun AppRoot(firebaseAuth: FirebaseAuth) {
                 userDisplayName = user.displayName ?: "Cliente CredPix",
                 userEmail = user.email ?: ""
             )
-        }
-    }
-}
-
-@Composable
-private fun CrashReportScreen(
-    report: String,
-    onRetry: () -> Unit
-) {
-    @Suppress("DEPRECATION")
-    val clipboard = LocalClipboardManager.current
-    var copied by remember { mutableStateOf(false) }
-
-    MaterialTheme {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Emerald950)
-                .padding(20.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = Emerald900,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 520.dp)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .padding(20.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text(
-                        text = "Diagnóstico de Erro • CredPix v${BuildConfig.VERSION_NAME}",
-                        color = PixMint300,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp,
-                        fontFamily = FontFamily.Default
-                    )
-                    Text(
-                        text = "O aplicativo fechou na abertura anterior. Copie os detalhes abaixo e envie para corrigirmos rapidamente:",
-                        color = Color.White.copy(alpha = 0.88f),
-                        fontSize = 13.sp,
-                        fontFamily = FontFamily.Default
-                    )
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = Color.Black.copy(alpha = 0.45f),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = report,
-                            color = Color(0xFFFEE2E2),
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace,
-                            modifier = Modifier.padding(12.dp)
-                        )
-                    }
-                    Button(
-                        onClick = {
-                            clipboard.setText(AnnotatedString(report))
-                            copied = true
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = PixMint300,
-                            contentColor = Emerald950
-                        ),
-                        modifier = Modifier.fillMaxWidth().testTag("copy_crash_button")
-                    ) {
-                        Text(
-                            text = if (copied) "Erro copiado!" else "Copiar erro",
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Default
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = onRetry,
-                        modifier = Modifier.fillMaxWidth().testTag("retry_launch_button")
-                    ) {
-                        Text(
-                            text = "Tentar abrir novamente",
-                            color = Color.White,
-                            fontFamily = FontFamily.Default
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun FirebaseConfigMissingScreen(detailError: String? = null) {
-    MaterialTheme {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Emerald950)
-                .padding(24.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = Emerald900,
-                modifier = Modifier.fillMaxWidth().widthIn(max = 460.dp)
-            ) {
-                Column(
-                    modifier = Modifier.padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Pix,
-                        contentDescription = null,
-                        tint = PixMint300,
-                        modifier = Modifier.size(44.dp)
-                    )
-                    Text(
-                        text = "CredPix • Configuração Firebase ausente",
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 20.sp,
-                        fontFamily = FontFamily.Default,
-                        textAlign = TextAlign.Center
-                    )
-                    Text(
-                        text = "Este APK (v${BuildConfig.VERSION_NAME} • build ${BuildConfig.VERSION_CODE}) foi compilado sem um google-services.json válido. No GitHub, abra Settings → Secrets and variables → Actions, crie o secret GOOGLE_SERVICES_JSON com o conteúdo de app/google-services.json e gere o APK novamente.",
-                        color = Color.White.copy(alpha = 0.85f),
-                        fontSize = 14.sp,
-                        fontFamily = FontFamily.Default,
-                        textAlign = TextAlign.Center
-                    )
-                    if (!detailError.isNullOrBlank()) {
-                        Text(
-                            text = "Detalhe: $detailError",
-                            color = Color(0xFFFECACA),
-                            fontSize = 12.sp,
-                            fontFamily = FontFamily.Monospace,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Para ativar o login com Google, adicione também o secret DEBUG_KEYSTORE_BASE64 ou cadastre a impressão SHA-1 no Firebase.",
-                        color = PixMint300.copy(alpha = 0.85f),
-                        fontSize = 12.sp,
-                        fontFamily = FontFamily.Default,
-                        textAlign = TextAlign.Center
-                    )
-                }
-            }
         }
     }
 }
@@ -442,7 +283,6 @@ private fun AuthenticatedCredPixApp(
         }
     }
 
-    // Predictive back handling for secondary tabs
     BackHandler(
         enabled = (appMode == AppMode.CLIENT && clientTab != ClientTab.HOME) ||
             (appMode == AppMode.ADMIN && adminTab != AdminTab.DASHBOARD)

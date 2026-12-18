@@ -124,17 +124,17 @@ jobs:
 
       - name: Copy APK for direct download
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk CredPix-v1.0.2.apk
+          cp app/build/outputs/apk/debug/app-debug.apk CredPix-v1.0.3.apk
           cp app/build/outputs/apk/debug/app-debug.apk CredPix.apk
-          ls -lh CredPix.apk CredPix-v1.0.2.apk
+          ls -lh CredPix.apk CredPix-v1.0.3.apk
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          "$SDK_ROOT/build-tools/37.0.0/aapt2" dump badging CredPix-v1.0.2.apk | head -n 5 || true
+          "$SDK_ROOT/build-tools/37.0.0/aapt2" dump badging CredPix-v1.0.3.apk | head -n 5 || true
 
       - name: Upload CredPix APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: CredPix-debug-apk-v1.0.2
-          path: CredPix-v1.0.2.apk
+          name: CredPix-debug-apk-v1.0.3
+          path: CredPix-v1.0.3.apk
           if-no-files-found: error
           retention-days: 30
 
@@ -142,15 +142,16 @@ jobs:
         if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.2
-          name: CredPix APK v1.0.2 (Build 3)
+          tag_name: v1.0.3
+          name: CredPix APK v1.0.3 (Build 4)
           body: |
-            Baixe o arquivo **CredPix-v1.0.2.apk** abaixo e instale no seu Android.
-            - **Versão:** v1.0.2 (build 3)
+            Baixe o arquivo **CredPix-v1.0.3.apk** abaixo e instale no seu Android.
+            - **Versão:** v1.0.3 (build 4)
             - **Commit:** `${{ github.sha }}`
             - **Firebase (`google-services.json`):** ${{ env.FIREBASE_CONFIG_STATUS }}
             - **Assinatura (`debug.keystore`):** ${{ env.KEYSTORE_STATUS }}
 
             > **Importante:** desinstale qualquer versão anterior do CredPix antes de instalar este APK.
-          files: CredPix-v1.0.2.apk
+            > Mesmo sem o secret do Firebase, você já pode abrir o **Simulador Tabela Price & Gerador Pix BR Code** diretamente no app.
+          files: CredPix-v1.0.3.apk
           make_latest: "true"

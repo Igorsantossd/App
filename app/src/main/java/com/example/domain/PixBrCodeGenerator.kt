@@ -70,13 +70,18 @@ object PixBrCodeGenerator {
             )
             val matrix = QRCodeWriter().encode(payload, BarcodeFormat.QR_CODE, sizePx, sizePx, hints)
             val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-            for (x in 0 until sizePx) {
-                for (y in 0 until sizePx) {
-                    bitmap.setPixel(x, y, if (matrix[x, y]) Color.parseColor("#0A2E26") else Color.WHITE)
+            val pixels = IntArray(sizePx * sizePx)
+            val fgColor = Color.parseColor("#0A2E26")
+            var offset = 0
+            for (y in 0 until sizePx) {
+                for (x in 0 until sizePx) {
+                    pixels[offset + x] = if (matrix[x, y]) fgColor else Color.WHITE
                 }
+                offset += sizePx
             }
+            bitmap.setPixels(pixels, 0, sizePx, 0, 0, sizePx, sizePx)
             bitmap
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             null
         }
     }
@@ -93,7 +98,8 @@ object PixBrCodeGenerator {
     }
 
     private fun tlv(id: String, value: String): String {
-        val len = value.length.toString().padStart(2, '0')
+        val byteLen = value.toByteArray(Charsets.UTF_8).size
+        val len = byteLen.toString().padStart(2, '0')
         return "$id$len$value"
     }
 
