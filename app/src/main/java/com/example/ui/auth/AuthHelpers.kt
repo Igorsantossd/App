@@ -145,7 +145,21 @@ fun onGoogleSignInClicked(
             throw e
         } catch (e: Throwable) {
             Log.e("Auth", "Google Sign-In failed", e)
-            onAuthError(e.localizedMessage ?: "Falha ao entrar com o Google.")
+            val raw = e.message.orEmpty()
+            val friendly = when {
+                raw.contains("NoCredential", ignoreCase = true) ||
+                    e.javaClass.simpleName.contains("NoCredential") ->
+                    "Nenhuma conta Google encontrada ou a assinatura (SHA-1) deste APK não está autorizada no Firebase."
+                raw.contains("10:", ignoreCase = true) ||
+                    raw.contains("DEVELOPER_ERROR", ignoreCase = true) ||
+                    raw.contains("28444", ignoreCase = true) ->
+                    "Erro de configuração SHA-1 no Firebase. Verifique o secret DEBUG_KEYSTORE_BASE64 no GitHub."
+                raw.contains("network", ignoreCase = true) ->
+                    "Sem conexão com a internet. Verifique o Wi-Fi ou dados móveis."
+                else -> e.localizedMessage?.takeIf { it.isNotBlank() }
+                    ?: "Falha ao entrar com o Google (${e.javaClass.simpleName})."
+            }
+            onAuthError(friendly)
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.example.ui.tools
 
+import android.content.Intent
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -31,8 +32,10 @@ import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Pix
 import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -65,6 +68,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -72,6 +76,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import java.util.Locale
 import com.example.data.model.PixKeyType
 import com.example.domain.LoanCalculator
 import com.example.domain.PixBrCodeGenerator
@@ -96,6 +101,8 @@ fun LocalToolsScreen(
     onShowFirebaseInfo: () -> Unit
 ) {
     var tab by remember { mutableStateOf(LocalToolTab.SIMULATOR) }
+    var pixPrefillAmount by remember { mutableStateOf("250.00") }
+    var pixPrefillDesc by remember { mutableStateOf("Parcela emprestimo") }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -171,8 +178,16 @@ fun LocalToolsScreen(
                     .fillMaxSize()
             ) {
                 when (tab) {
-                    LocalToolTab.SIMULATOR -> LocalPriceSimulatorTab()
+                    LocalToolTab.SIMULATOR -> LocalPriceSimulatorTab(
+                        onGeneratePixForInstallment = { amount, count ->
+                            pixPrefillAmount = String.format(Locale.US, "%.2f", amount)
+                            pixPrefillDesc = "Parcela 1/$count"
+                            tab = LocalToolTab.PIX
+                        }
+                    )
                     LocalToolTab.PIX -> LocalPixGeneratorTab(
+                        initialAmount = pixPrefillAmount,
+                        initialDescription = pixPrefillDesc,
                         onMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
                     )
                 }
@@ -182,7 +197,9 @@ fun LocalToolsScreen(
 }
 
 @Composable
-private fun LocalPriceSimulatorTab() {
+private fun LocalPriceSimulatorTab(
+    onGeneratePixForInstallment: (Double, Int) -> Unit
+) {
     var principal by remember { mutableDoubleStateOf(2000.0) }
     var monthlyRate by remember { mutableDoubleStateOf(2.99) }
     var installments by remember { mutableIntStateOf(12) }
@@ -247,6 +264,28 @@ private fun LocalPriceSimulatorTab() {
                         SummaryMetric("Total a pagar", LoanCalculator.formatBrl(simulation.totalPayable))
                         SummaryMetric("IOF est.", LoanCalculator.formatBrl(simulation.iofEstimate))
                         SummaryMetric("CET anual", LoanCalculator.formatPercent(simulation.cetAnnualPercent))
+                    }
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Button(
+                        onClick = {
+                            onGeneratePixForInstallment(
+                                simulation.installmentAmount,
+                                simulation.installmentsCount
+                            )
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = PixMint300,
+                            contentColor = Emerald900
+                        ),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("simulate_to_pix_button")
+                    ) {
+                        Icon(Icons.Rounded.QrCode2, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Gerar Pix da parcela", fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -347,16 +386,19 @@ private fun LocalPriceSimulatorTab() {
 
 @Composable
 private fun LocalPixGeneratorTab(
+    initialAmount: String,
+    initialDescription: String,
     onMessage: (String) -> Unit
 ) {
+    val context = LocalContext.current
     @Suppress("DEPRECATION")
     val clipboard = LocalClipboardManager.current
     var keyType by remember { mutableStateOf(PixKeyType.CPF) }
     var rawKey by remember { mutableStateOf("") }
     var merchantName by remember { mutableStateOf("CredPix") }
     var merchantCity by remember { mutableStateOf("Sao Paulo") }
-    var amountText by remember { mutableStateOf("250.00") }
-    var description by remember { mutableStateOf("Parcela emprestimo") }
+    var amountText by remember(initialAmount) { mutableStateOf(initialAmount) }
+    var description by remember(initialDescription) { mutableStateOf(initialDescription) }
     var generatedPayload by remember { mutableStateOf<String?>(null) }
     var qrBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var errorText by remember { mutableStateOf<String?>(null) }
@@ -528,6 +570,27 @@ private fun LocalPixGeneratorTab(
                             Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("Copiar código Pix")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                try {
+                                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_TEXT, payload)
+                                    }
+                                    context.startActivity(Intent.createChooser(sendIntent, "Compartilhar Pix"))
+                                } catch (_: Throwable) {
+                                    onMessage("Não foi possível abrir o compartilhamento.")
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("local_share_pix_button")
+                        ) {
+                            Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Compartilhar código Pix")
                         }
                     }
                 }

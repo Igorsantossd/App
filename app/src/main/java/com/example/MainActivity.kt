@@ -177,16 +177,16 @@ private fun CredPixEntry(activity: MainActivity) {
     }
 
     if (firebaseAuth == null) {
-        var showLocalTools by remember { mutableStateOf(false) }
-        if (showLocalTools) {
-            CredPixTheme {
-                LocalToolsScreen(onShowFirebaseInfo = { showLocalTools = false })
-            }
-        } else {
+        var showFirebaseSetup by remember { mutableStateOf(false) }
+        if (showFirebaseSetup) {
             FirebaseConfigMissingScreen(
                 detailError = initError,
-                onOpenLocalTools = { showLocalTools = true }
+                onOpenLocalTools = { showFirebaseSetup = false }
             )
+        } else {
+            CredPixTheme {
+                LocalToolsScreen(onShowFirebaseInfo = { showFirebaseSetup = true })
+            }
         }
         return
     }
